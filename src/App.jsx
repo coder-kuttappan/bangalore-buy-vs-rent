@@ -9,6 +9,7 @@ import {
   investOption, compareAreas, equityThreshold, areaScenario, INVEST_KINDS, FD_RETURN, EQUITY_RETURN,
 } from './lib/scenario'
 import { readLink, writeLink, investKind } from './lib/link'
+import { visitSource, withoutRef } from './lib/source'
 import Deck from './Deck'
 import { KIND_WORDS, otherKinds } from './lib/kinds'
 import MapPanel from './MapPanel'
@@ -90,7 +91,15 @@ export default function App() {
   const [answerVisible, setAnswerVisible] = useState(true)
 
   useEffect(() => { if (sharingEnabled) fetchStats().then(setQuoteStats).catch(() => {}) }, [])
-  useEffect(() => { count('view') }, [])
+  useEffect(() => {
+    count('view')
+    count(`from:${visitSource({ search: window.location.search, referrer: document.referrer, host: window.location.host })}`)
+    // drop the ?ref= tag so a copied or shared address doesn't carry it along
+    const clean = withoutRef(window.location.pathname, window.location.search, window.location.hash)
+    if (clean !== window.location.pathname + window.location.search + window.location.hash) {
+      try { window.history.replaceState(null, '', clean) } catch { /* harmless if refused */ }
+    }
+  }, [])
   // a shared link lands on its area's answer, not on the city view above it
   useEffect(() => {
     if (!initial.open) return

@@ -3,13 +3,14 @@
 //   POST /quotes       share one quote
 //   GET  /stats        per-area medians, once an area has enough quotes
 //   GET  /quotes.csv   the open dataset
-//   POST /hit          add one to today's anonymous tally for an event
+//   POST /hit          add one to today's anonymous tally for an event or a visit source
 //
 // Nothing that identifies a person is stored: no names, no contact details, no
 // IP addresses, and only the month of submission.
 
 import projectList from '../../public/projects.json'
 import { checkQuote, summarise, toCsv, MAX_PER_VISITOR_PER_DAY } from './quotes.js'
+import { acceptedEvent, MAX_SOURCES_PER_DAY } from './hits.js'
 
 const knownProjects = new Set(projectList.projects.map(([name]) => name.toLowerCase()))
 
@@ -76,17 +77,23 @@ async function addQuote(request, env, cors) {
   return json({ saved: true, published: q.status === 'ok', area: summary.areas[q.area] || null, minimumToShow: summary.minimumToShow }, 201, cors)
 }
 
-// Things worth counting. Anything else is ignored.
-const EVENTS = ['view', 'share', 'quote_sent']
-
-// Adds one to today's tally for an event. Stores a day, an event name and a
-// number — nothing about the visitor.
+// Adds one to today's tally for an event: something that happened ('view',
+// 'share', 'quote_sent') or where a visit came from ('from:reddit-blr',
+// 'from:linkedin.com'). Stores a day, an event name and a number — nothing
+// about the visitor.
 async function addHit(request, env, cors) {
   const text = (await request.text()).slice(0, 100)
   let event = null
-  try { event = JSON.parse(text).event } catch { /* ignore */ }
-  if (!EVENTS.includes(event)) return new Response(null, { status: 204, headers: cors })
+  try { event = acceptedEvent(JSON.parse(text).event) } catch { /* ignore */ }
+  if (!event) return new Response(null, { status: 204, headers: cors })
   const day = new Date().toISOString().slice(0, 10)
+  if (event.startsWith('from:')) {
+    const known = await env.DB.prepare('SELECT 1 AS y FROM hits WHERE day = ? AND event = ?').bind(day, event).first()
+    if (!known) {
+      const sources = await env.DB.prepare("SELECT count(*) AS n FROM hits WHERE day = ? AND event LIKE 'from:%'").bind(day).first()
+      if ((sources?.n ?? 0) >= MAX_SOURCES_PER_DAY) return new Response(null, { status: 204, headers: cors })
+    }
+  }
   await env.DB
     .prepare('INSERT INTO hits (day, event, n) VALUES (?, ?, 1) ON CONFLICT (day, event) DO UPDATE SET n = n + 1')
     .bind(day, event).run()
