@@ -16,7 +16,7 @@ Show, per Bangalore area, whether buying a flat leaves you richer than renting, 
 Most buy-vs-rent calculators hardcode one appreciation number and ignore tax, transaction costs and behaviour. This one models them, and is honest about the messy parts: it admits most people don't invest the difference, states the price-growth rate at which its answer flips, labels its confidence per area, anchors city growth on the RBI House Price Index, and lists what it still leaves out. No broker, no agenda.
 
 ## Operating Context
-Mostly phones, one-handed, often from a link preview. Shared links carry the full scenario in the URL fragment; 20 per-area pages (`/a/<area>/`) exist for link previews and must land on an answer. Data refreshes twice a year (area estimates) and quarterly (RBI index), with reminder issues.
+Mostly phones, one-handed, often from a link preview. Shared links carry the full scenario in the URL fragment; 20 per-area pages (`/a/<area>/`) serve link previews and search: opened from a shared link they forward to the calculator with the scenario intact; opened on their own they are indexable pages that land on that area's answer. Data refreshes twice a year (area estimates) and quarterly (RBI index), with reminder issues.
 
 ## Capabilities and Constraints
 - 20 areas with price, rent and growth estimates and confidence ratings; RBI-anchored growth range (official low end, asking-price high end).
