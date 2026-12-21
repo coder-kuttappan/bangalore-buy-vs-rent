@@ -1,20 +1,23 @@
 // Tests for the per-area pages and the sitemap.
 
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { simulate, findBreakEven, BREAK_EVEN_LIMIT_YEARS as LIMIT } from '../src/lib/calc.js'
 import { halfYears } from '../src/lib/format.js'
 import { compareAreas, defaultsFor, decodeScenario } from '../src/lib/scenario.js'
 import { AREAS, DATA_ASOF, CITY_APPRECIATION } from '../src/data/areas.js'
+import { renderCityMap } from '../src/lib/staticMap.js'
 import { renderAreaPage, renderSitemap, areaSlug, pageTitle, pageDescription, SITE, SIZES } from '../src/lib/areaPage.js'
 
 const bySize = Object.fromEntries(SIZES.map((size) => [size, compareAreas(defaultsFor(undefined, size), simulate, findBreakEven)]))
 const rows = bySize['2 BHK']
 const names = AREAS.map((a) => a.name)
+const mapData = JSON.parse(readFileSync(new URL('../public/map.json', import.meta.url)))
 const page = (name) => {
   const area = AREAS.find((a) => a.name === name)
   const sizeRows = Object.fromEntries(SIZES.map((size) => [size, bySize[size].find((r) => r.name === name)]))
-  return renderAreaPage({ area, rows: sizeRows, cityRows: rows, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
+  return renderAreaPage({ area, rows: sizeRows, cityRows: rows, mapData, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
 }
 
 test('an area page can be indexed and points at itself', () => {
@@ -100,4 +103,10 @@ test('every area page explains the answer in rupees for each size, compares near
     assert.match(html, /Common questions/)
     assert.doesNotMatch(html, /undefined|NaN/)
   }
+})
+
+test('every area page shows the city map with that area outlined, and the map covers every area', () => {
+  for (const name of names) assert.match(page(name), new RegExp(`aria-label="Map of Bangalore with ${name} outlined"`))
+  const svg = renderCityMap(mapData, rows)
+  for (const name of names) assert.ok(svg.includes(`<title>${name}</title>`), name)
 })

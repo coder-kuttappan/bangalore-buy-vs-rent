@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { circle } from './lib/mapScale'
 
 // A real map of Bangalore. The wards that make up each of our areas are
 // shaded by how long buying takes to break even; the rest of the city is left
@@ -9,13 +10,6 @@ import 'leaflet/dist/leaflet.css'
 
 const NO_DATA = { color: '#a8a29e', weight: 1, opacity: 0.9, dashArray: '3 3', fill: false, interactive: false }
 
-function circle(centre, km = 1.4, steps = 28) {
-  const [lat, lon] = centre
-  return Array.from({ length: steps }, (_, i) => {
-    const t = (i / steps) * 2 * Math.PI
-    return [lat + (km / 111.2) * Math.sin(t), lon + (km / (111.2 * Math.cos(lat * Math.PI / 180))) * Math.cos(t)]
-  })
-}
 
 // colourFor(area) -> fill colour; labelFor(area) -> number on the map; tipFor(area) -> hover text
 export default function AreaMap({ data, colourFor, labelFor, tipFor, selected, onPick, big, fill }) {

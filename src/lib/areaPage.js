@@ -16,6 +16,8 @@
 import { simulate, findBreakEven } from './calc.js'
 import { defaultsFor, encodeScenario, investOption, toSimInputs } from './scenario.js'
 import { AREAS } from '../data/areas.js'
+import { renderHighlight } from './staticMap.js'
+import { at, GRADIENT, TICKS } from './mapScale.js'
 import { aboutYears, halfYears, inrFull } from './format.js'
 import { KINDS, rowWords } from './kinds.js'
 
@@ -209,9 +211,27 @@ function about({ area, rows, limit }) {
       </section>`
 }
 
+// where the area sits: the shared city map with this area outlined on top
+function cityMap({ name, mapData, limit }) {
+  const h = mapData && renderHighlight(mapData, name)
+  if (!h) return ''
+  const ticks = TICKS.map(([y, t]) => `<span style="left:${at(y)}">${t}</span>`).join('')
+  return `<figure class="card mapcard">
+            <h2>Where ${esc(name)} sits</h2>
+            <div class="map">
+              <img src="/a/map.svg" width="${h.width}" height="${h.height}" alt="" />
+              <svg viewBox="0 0 ${h.width} ${h.height}" role="img" aria-label="Map of Bangalore with ${esc(name)} outlined">
+            ${h.svg}
+              </svg>
+            </div>
+            <div class="key" aria-hidden="true"><div class="bar" style="background:${GRADIENT}"></div><div class="ticks">${ticks}</div></div>
+            <figcaption>Years until buying breaks even for a typical 2 BHK in each area, with what renting saves put in an FD. Teal breaks even sooner; indigo takes longer; ${limit}+ means not within ${limit} years. <a href="/?ref=area-page">Open the full map</a>. Ward boundaries: DataMeet, CC BY 4.0.</figcaption>
+          </figure>`
+}
+
 // area: the entry from data/areas.js; rows: its compareAreas() row for each
-// size in SIZES; cityRows: every area's 2 BHK row; others: every area's name
-export function renderAreaPage({ area, rows, cityRows, others, limit, asOf, city }) {
+// size in SIZES; mapData: public/map.json; cityRows: every area's 2 BHK row; others: every area's name
+export function renderAreaPage({ area, rows, cityRows, mapData, others, limit, asOf, city }) {
   const name = area.name
   const slug = areaSlug(name)
   const url = `${SITE}/a/${slug}/`
@@ -302,6 +322,16 @@ export function renderAreaPage({ area, rows, cityRows, others, limit, asOf, city
       .changes { margin: 0; padding-left: 1.1rem; color: var(--stone-700); }
       .changes li + li { margin-top: 0.6rem; }
       .changes strong, .about strong { color: var(--stone-900); font-weight: 600; }
+      .mapcard { margin: 0; }
+      .map { position: relative; margin-top: 0.75rem; }
+      .map img, .map svg { display: block; width: 100%; height: auto; }
+      .map svg { position: absolute; inset: 0; }
+      .key { margin-top: 0.75rem; }
+      .bar { height: 0.625rem; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(28 25 23 / 0.1); }
+      .ticks { position: relative; height: 1rem; margin-top: 0.25rem; font-size: 0.6875rem; color: var(--stone-600); font-variant-numeric: tabular-nums; }
+      .ticks span { position: absolute; transform: translateX(-50%); }
+      .ticks span:last-child { transform: translateX(-100%); }
+      figcaption { margin-top: 0.5rem; font-size: 0.8125rem; line-height: 1.45; color: var(--stone-600); }
       .top0 { margin-top: 0; }
       .near { list-style: none; margin: 0.75rem 0 0; padding: 0; }
       .near li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; min-height: 2.75rem; border-top: 1px solid var(--stone-200); font-variant-numeric: tabular-nums; }
@@ -353,6 +383,7 @@ export function renderAreaPage({ area, rows, cityRows, others, limit, asOf, city
           ${explainers}
         </section>
         <div class="side">
+          ${cityMap({ name, mapData, limit })}
           ${compare({ name, cityRows, limit })}
           <section class="card">
             <h2>The estimates behind it</h2>
