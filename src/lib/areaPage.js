@@ -440,6 +440,8 @@ export function renderAreaPage({ area, rows, cityRows, mapData, others, limit, a
       </details>
       <footer><a href="/">Buy vs Rent Bangalore</a> · open source on <a href="https://github.com/coder-kuttappan/bangalore-buy-vs-rent">GitHub</a></footer>
     </main>
+    <!-- Page-view counter shared with the other Coder Kuttappan tools (GoatCounter): no cookies, no stored IP. Not loaded at all if the browser asks not to be tracked. -->
+    <script>if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) { window.goatcounter = { path: function (p) { return location.host + p } }; var s = document.createElement('script'); s.async = true; s.src = 'https://gc.zgo.at/count.js'; s.dataset.goatcounter = 'https://coderkuttappan.goatcounter.com/count'; document.head.appendChild(s) }</script>
   </body>
 </html>
 `

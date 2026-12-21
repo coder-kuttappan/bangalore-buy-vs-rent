@@ -38,7 +38,7 @@ export async function fetchStats() {
 // cookie, no identifier, nothing per visitor — and nothing at all if the
 // browser asks not to be tracked.
 export function count(event) {
-  if (!sharingEnabled || typeof navigator === 'undefined' || navigator.doNotTrack === '1') return
+  if (!sharingEnabled || typeof navigator === 'undefined' || navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return
   // plain text body keeps this a "simple" request the browser sends without a pre-check
   fetch(`${QUOTES_API}/hit`, { method: 'POST', body: JSON.stringify({ event }), keepalive: true }).catch(() => {})
 }

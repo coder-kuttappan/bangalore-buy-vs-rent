@@ -45,5 +45,5 @@ Run `npm test` and `npm run lint` before you finish any change.
 - Copy is plain English for a non-finance reader on a phone: "breaks even" (never "pulls ahead"), years to the half year, Indian rupee formatting. The three cases are always listed FD, spend it, mutual funds.
 - Accessibility: 44px touch targets, 4.5:1 text contrast, keyboard access, state changes announced.
 - Keep the honesty layer: confidence labels, the growth rate at which an answer flips, and "what this leaves out".
-- No trackers, no cookies, no new third-party requests from the page.
+- No cookies and no new third-party requests from the page. The one exception is the GoatCounter page-view counter shared with the other Coder Kuttappan tools; it stays cookieless and skipped under Do Not Track and Global Privacy Control. Keep the README's Privacy section true to what the page sends.
 - Don't push to `main` or deploy without the maintainer's go-ahead.

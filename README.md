@@ -61,7 +61,12 @@ Most buy-vs-rent calculators assume one growth rate and ignore tax, transaction 
 
 ## Privacy
 
-The calculator runs in your browser. No cookies and no trackers. The site keeps an anonymous daily count of page views, shares and quotes sent, and of where visits came from (a link's `?ref=` tag, or just the referring site's name, such as linkedin.com). That's a number per day, nothing per visitor, and it skips even that if your browser sends Do Not Track. A shared quote sends only area, flat size, price and/or rent, price tier, an optional project name and the month; never salary, tax or loan details, and IP addresses aren't stored. The street map loads from OpenStreetMap's servers, which see your IP address as any site does.
+The calculator runs in your browser and sets no cookies. Two counters see your visit, and neither loads if your browser sends Do Not Track or Global Privacy Control:
+
+- **GoatCounter**, the same privacy-friendly counter the other Coder Kuttappan tools use, records each page view: the page, the referring site, browser and system, language, screen width and approximate country. It doesn't store your IP address and keeps no identifier in your browser.
+- **The site's own tally** keeps a daily count of shares and quotes sent, and of where visits came from (a link's `?ref=` tag, or just the referring site's name, such as linkedin.com). That's a number per day, nothing per visitor.
+
+A shared quote sends only area, flat size, price and/or rent, price tier, an optional project name and the month; never salary, tax or loan details, and IP addresses aren't stored. The street map loads from OpenStreetMap's servers, which see your IP address as any site does.
 
 ## Contributing
 
