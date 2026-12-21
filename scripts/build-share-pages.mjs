@@ -19,7 +19,7 @@ const rows = bySize['2 BHK']
 const names = AREAS.map((a) => a.name)
 const mapData = JSON.parse(readFileSync(new URL('../public/map.json', import.meta.url)))
 mkdirSync(new URL('../dist/a/', import.meta.url), { recursive: true })
-writeFileSync(new URL('../dist/a/map.svg', import.meta.url), renderCityMap(mapData, rows))
+writeFileSync(new URL('../dist/a/map.svg', import.meta.url), renderCityMap(mapData, rows, (n) => `/a/${areaSlug(n)}/`))
 for (const row of rows) {
   const area = AREAS.find((a) => a.name === row.name)
   const sizeRows = Object.fromEntries(SIZES.map((size) => [size, bySize[size].find((r) => r.name === row.name)]))

@@ -108,7 +108,8 @@ test('every area page explains the answer in rupees for each size, compares near
 
 test('every area page shows the city map with that area outlined, and the map covers every area', () => {
   for (const name of names) assert.match(page(name), new RegExp(`aria-label="Map of Bangalore with ${name} outlined"`))
-  const svg = renderCityMap(mapData, rows)
+  const svg = renderCityMap(mapData, rows, (n) => `/a/${areaSlug(n)}/`)
+  for (const name of names) assert.ok(svg.includes(`<a href="/a/${areaSlug(name)}/" target="_top" tabindex="-1">`), `${name} link`)
   for (const name of names) assert.ok(svg.includes(`<title>${name}</title>`), name)
 })
 

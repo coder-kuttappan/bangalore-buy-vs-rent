@@ -17,7 +17,7 @@ import { simulate, findBreakEven } from './calc.js'
 import { defaultsFor, encodeScenario, investOption, toSimInputs } from './scenario.js'
 import { AREAS } from '../data/areas.js'
 import { AREA_ABOUT } from '../data/areaAbout.js'
-import { renderHighlight } from './staticMap.js'
+import { renderHighlight, renderLabels } from './staticMap.js'
 import { at, GRADIENT, TICKS } from './mapScale.js'
 import { aboutYears, halfYears, inrFull } from './format.js'
 import { KINDS, rowWords } from './kinds.js'
@@ -157,14 +157,20 @@ function explainer({ name, size, row, limit, city }) {
         </div>`
 }
 
-// this area beside its four nearest, fastest first, and where it sits in the city
-function compare({ name, cityRows, limit }) {
+// the four areas nearest this one, nearest first
+function nearestNames(name, cityRows) {
   const here = AT[name]
-  const mine = cityRows.find((r) => r.name === name)
-  const nearest = cityRows
+  return cityRows
     .filter((r) => r.name !== name && AT[r.name])
     .sort((a, b) => km(here, AT[a.name]) - km(here, AT[b.name]))
     .slice(0, 4)
+    .map((r) => r.name)
+}
+
+// this area beside its four nearest, fastest first, and where it sits in the city
+function compare({ name, cityRows, limit }) {
+  const mine = cityRows.find((r) => r.name === name)
+  const nearest = nearestNames(name, cityRows).map((n) => cityRows.find((r) => r.name === n))
   const list = [mine, ...nearest].sort((a, b) => (a.fd.breakEven ?? Infinity) - (b.fd.breakEven ?? Infinity))
   const key = (r) => r.fd.breakEven ?? Infinity
   const slower = cityRows.filter((r) => key(r) > key(mine)).length
@@ -218,20 +224,22 @@ function about({ area, rows, limit }) {
 }
 
 // where the area sits: the shared city map with this area outlined on top
-function cityMap({ name, mapData, limit }) {
+function cityMap({ name, mapData, nearby, limit }) {
   const h = mapData && renderHighlight(mapData, name)
   if (!h) return ''
+  const names = renderLabels(mapData, [name, ...nearby], name)
   const ticks = TICKS.map(([y, t]) => `<span style="left:${at(y)}">${t}</span>`).join('')
   return `<figure class="card mapcard">
             <h2>Where ${esc(name)} sits</h2>
             <div class="map">
-              <img src="/a/map.svg" width="${h.width}" height="${h.height}" alt="" />
+              <object data="/a/map.svg" type="image/svg+xml" width="${h.width}" height="${h.height}" tabindex="-1" aria-hidden="true"></object>
               <svg viewBox="0 0 ${h.width} ${h.height}" role="img" aria-label="Map of Bangalore with ${esc(name)} outlined">
             ${h.svg}
+            <g class="names">${names}</g>
               </svg>
             </div>
             <div class="key" aria-hidden="true"><div class="bar" style="background:${GRADIENT}"></div><div class="ticks">${ticks}</div></div>
-            <figcaption>Years until buying breaks even for a typical 2 BHK in each area, with what renting saves put in an FD. Teal breaks even sooner; indigo takes longer; ${limit}+ means not within ${limit} years. <a href="/?ref=area-page">Open the full map</a>. Ward boundaries: DataMeet, CC BY 4.0.</figcaption>
+            <figcaption>Years until buying breaks even for a typical 2 BHK in each area, with what renting saves put in an FD. Teal breaks even sooner; indigo takes longer; ${limit}+ means not within ${limit} years.<span class="wide"> Click an area to open its page.</span> <a href="/?ref=area-page">Open the full map</a>. Ward boundaries: DataMeet, CC BY 4.0.</figcaption>
           </figure>`
 }
 
@@ -338,8 +346,14 @@ export function renderAreaPage({ area, rows, cityRows, mapData, others, limit, a
       .changes strong, .about strong { color: var(--stone-900); font-weight: 600; }
       .mapcard { margin: 0; }
       .map { position: relative; margin-top: 0.75rem; }
-      .map img, .map svg { display: block; width: 100%; height: auto; }
-      .map svg { position: absolute; inset: 0; }
+      .map object, .map svg { display: block; width: 100%; height: auto; }
+      .map svg { position: absolute; inset: 0; pointer-events: none; }
+      .names text { font: 600 21px Inter, system-ui, sans-serif; fill: var(--stone-900); text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+      .names .own { font-weight: 700; }
+      .wide { display: none; }
+      /* phones: no tapping other areas (too small to hit), names printed instead */
+      @media (max-width: 639px) { .map object { pointer-events: none; } }
+      @media (min-width: 640px) { .names { display: none; } .wide { display: inline; } }
       .key { margin-top: 0.75rem; }
       .bar { height: 0.625rem; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(28 25 23 / 0.1); }
       .ticks { position: relative; height: 1rem; margin-top: 0.25rem; font-size: 0.6875rem; color: var(--stone-600); font-variant-numeric: tabular-nums; }
@@ -397,7 +411,7 @@ export function renderAreaPage({ area, rows, cityRows, mapData, others, limit, a
           ${explainers}
         </section>
         <div class="side">
-          ${cityMap({ name, mapData, limit })}
+          ${cityMap({ name, mapData, nearby: nearestNames(name, cityRows), limit })}
           ${compare({ name, cityRows, limit })}
           <section class="card">
             <h2>The estimates behind it</h2>
