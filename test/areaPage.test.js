@@ -3,16 +3,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { simulate, findBreakEven, BREAK_EVEN_LIMIT_YEARS as LIMIT } from '../src/lib/calc.js'
+import { halfYears } from '../src/lib/format.js'
 import { compareAreas, defaultsFor, decodeScenario } from '../src/lib/scenario.js'
 import { AREAS, DATA_ASOF, CITY_APPRECIATION } from '../src/data/areas.js'
-import { areaAnswers, renderAreaPage, renderSitemap, areaSlug, SITE } from '../src/lib/areaPage.js'
+import { renderAreaPage, renderSitemap, areaSlug, pageTitle, pageDescription, SITE, SIZES } from '../src/lib/areaPage.js'
 
-const rows = compareAreas(defaultsFor(), simulate, findBreakEven)
+const bySize = Object.fromEntries(SIZES.map((size) => [size, compareAreas(defaultsFor(undefined, size), simulate, findBreakEven)]))
+const rows = bySize['2 BHK']
 const names = AREAS.map((a) => a.name)
 const page = (name) => {
-  const row = rows.find((r) => r.name === name)
   const area = AREAS.find((a) => a.name === name)
-  return renderAreaPage({ area, row, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
+  const sizeRows = Object.fromEntries(SIZES.map((size) => [size, bySize[size].find((r) => r.name === name)]))
+  return renderAreaPage({ area, rows: sizeRows, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
 }
 
 test('an area page can be indexed and points at itself', () => {
@@ -45,17 +47,45 @@ test('the sitemap lists the home page and every area page', () => {
   for (const name of names) assert.match(xml, new RegExp(`<loc>${SITE}/a/${areaSlug(name)}/</loc>`))
 })
 
-test('each extra flat size matches the calculator and links to the right scenario', () => {
-  for (const size of ['1 BHK', '3 BHK']) {
-    const expected = compareAreas(defaultsFor(undefined, size), simulate, findBreakEven)
-    for (const row of expected) {
+// the answer card for one size, as plain text between its tags
+const panelFor = (html, size) => html.split(`data-size="${size}">`)[1]?.split('</div>')[0]
+const figure = (be) => (be === null ? `${LIMIT}+` : halfYears(be))
+
+test('each flat size matches the calculator and links to the right scenario', () => {
+  for (const size of SIZES) {
+    for (const row of bySize[size]) {
       const html = page(row.name)
-      const section = html.split(`<h2>Typical ${size}</h2>`)[1]?.split('</section>')[0]
-      assert.ok(section, `${row.name}: missing ${size}`)
-      const answers = areaAnswers(row, LIMIT)
-      for (const kind of ['fd', 'spend', 'equity']) assert.ok(section.includes(answers[kind]))
-      const [, fragment] = section.match(/href="\/\?ref=area-page#([^"]+)"/)
-      assert.deepEqual(decodeScenario(fragment.replaceAll('&amp;', '&')), defaultsFor(row.name, size))
+      const panel = panelFor(html, size)
+      assert.ok(panel, `${row.name}: missing ${size}`)
+      for (const kind of ['fd', 'spend', 'equity']) {
+        assert.ok(panel.includes(`<span class="fig">${figure(row[kind].breakEven)}<span`), `${row.name} ${size} ${kind}`)
+      }
+      assert.equal(panel.includes('class="note"'), row.equityThreshold !== null)
+      if (row.equityThreshold !== null) assert.ok(panel.includes(`less than ${row.equityThreshold}% a year`))
+      const [, fragment] = panel.match(/href="\/\?ref=area-page#([^"]+)"/)
+      const scenario = decodeScenario(fragment.replaceAll('&amp;', '&'))
+      assert.equal(scenario.area, row.name)
+      assert.equal(scenario.bhk, size)
     }
   }
+})
+
+test('the size switch works without a script and opens on 2 BHK', () => {
+  const html = page('Whitefield')
+  assert.match(html, /<input type="radio" name="size" id="s2" class="vh" checked \/>/)
+  for (const id of ['s1', 's2', 's3']) assert.match(html, new RegExp(`<label for="${id}">`))
+  // a link to "#..." would trip the shared-link redirect in <head>
+  assert.doesNotMatch(html, /href="#/)
+})
+
+test('titles and descriptions fit in search results', () => {
+  for (const row of rows) {
+    assert.ok(pageTitle(row.name).length <= 60, `${row.name} title`)
+    const d = pageDescription(row.name, row, LIMIT)
+    assert.ok(d.length <= 155, `${row.name} description is ${d.length}`)
+  }
+})
+
+test('large flats write the size Indian style', () => {
+  assert.match(page('Sarjapur Road'), /1,650 sq ft/)
 })

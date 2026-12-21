@@ -3,16 +3,18 @@
 //   That page sends the visitor straight on to the calculator, scenario intact,
 //   exactly as before.
 // - Opened without a "#" (from a search engine, or typed), it is a real page
-//   about that area: answers for all three flat sizes, the estimates behind it,
-//   how sure we are, and a link into the calculator. Search engines index it.
+//   about that area: the answer card from the calculator, with a 1/2/3 BHK
+//   switch that needs no script (radio inputs and CSS), the estimates behind it,
+//   how sure we are, and a link into the calculator. Search engines index it,
+//   all three sizes included. Nothing on the page may link to "#...": the
+//   script in <head> would treat it as a shared link and leave the page.
 //
 // Link previews are fetched by servers that never see the part of a link after
 // "#", so a preview can only describe the area's typical estimate, not the
 // sharer's own numbers.
 
-import { findBreakEven } from './calc.js'
-import { defaultsFor, encodeScenario, investOption, toSimInputs } from './scenario.js'
-import { aboutYears, inrFull } from './format.js'
+import { defaultsFor, encodeScenario } from './scenario.js'
+import { aboutYears, halfYears, inrFull } from './format.js'
 import { KINDS, rowWords } from './kinds.js'
 
 export const SITE = 'https://buyvsrent.coderkuttappan.com'
@@ -36,45 +38,84 @@ export function areaAnswers(row, limit) {
   return out
 }
 
-const answerList = (a) => `<ul>
-        <li><strong>${esc(a.fd)}</strong></li>
-        <li>${esc(a.spend)}</li>
-        <li>${esc(a.equity)}</li>
-      </ul>`
+export const SIZES = ['1 BHK', '2 BHK', '3 BHK']
+const MAIN_SIZE = '2 BHK'
+const sizeId = (size) => `s${size[0]}`
+const num = (n) => Math.round(n).toLocaleString('en-IN')
 
-function sizeSection(name, size, limit) {
-  const scenario = defaultsFor(name, size)
-  const row = {}
-  for (const kind of KINDS) {
-    const inputs = toSimInputs({ ...scenario, ...investOption(kind, scenario) })
-    row[kind] = { breakEven: findBreakEven(inputs) }
-  }
-  return `<section>
-        <h2>Typical ${size}</h2>
-        <p>For ${scenario.sqft} sq ft at ${inrFull(scenario.rentMonthly)} a month in rent, buying breaks even in:</p>
-        ${answerList(areaAnswers(row, limit))}
-        <a class="cta" href="/?ref=area-page#${esc(encodeScenario(scenario))}">Open ${size} in the calculator</a>
-      </section>`
+// Search results show about 60 characters of a title and 155 of a description.
+export function pageTitle(name) {
+  return `Buy vs rent in ${name}, Bangalore`
+}
+export function pageDescription(name, row, limit) {
+  const be = row.fd.breakEven
+  const answer = be === null
+    ? `doesn't break even within ${limit} years, even if you put what renting saves you in an FD`
+    : `breaks even in ${aboutYears(be)} if you put what renting saves you in an FD`
+  return `Deciding whether to buy in ${name}? A typical 2 BHK ${answer}. 1, 2 and 3 BHK inside.`
 }
 
-// area: the entry from data/areas.js; row: its compareAreas() row;
-// others: every area's name, for the links at the foot of the page
-export function renderAreaPage({ area, row, others, limit, asOf, city }) {
+// the three cases as the calculator shows them: big years, then the words
+function caseRows(row, limit) {
+  return `<ul class="cases">${KINDS.map((k) => {
+    const be = row[k].breakEven
+    const figure = be === null ? `${limit}+` : halfYears(be)
+    const unit = be !== null && figure === '1' ? 'year' : 'years'
+    const on = k === 'fd' ? ' class="on"' : ''
+    return `<li${on}><span class="fig">${esc(figure)}<span class="unit">${unit}</span></span><span class="words">${esc(rowWords(k, be === null))}</span></li>`
+  }).join('')}</ul>`
+}
+
+const sameAnswers = (a, b) => KINDS.every((k) => a[k].breakEven === b[k].breakEven ||
+  (a[k].breakEven !== null && b[k].breakEven !== null && halfYears(a[k].breakEven) === halfYears(b[k].breakEven)))
+
+// One size's answer card. The CTA for the main size keeps the short link
+// (the calculator opens on 2 BHK anyway); the others carry the size.
+function panel({ name, size, row, main, limit }) {
+  const scenario = defaultsFor(name, size)
+  const never = row.fd.breakEven === null
+  const headline = never
+    ? `Buying doesn't break even within ${limit} years`
+    : `Buying breaks even in ${aboutYears(row.fd.breakEven)}`
+  const gap = Math.round(row.gapMonthly / 1000) * 1000
+  const saves = gap > 0 ? ` Renting saves you ${inrFull(gap)} a month at first.` : ' Owning costs no more than renting from the start.'
+  const same = size !== MAIN_SIZE && sameAnswers(row, main) ? ` <strong>Same answer as a ${MAIN_SIZE}.</strong>` : ''
+  const threshold = row.equityThreshold === null
+    ? ''
+    : `<p class="note">With mutual funds, buying breaks even within ${limit} years only if they return less than ${row.equityThreshold}% a year.</p>`
+  const href = size === MAIN_SIZE ? `/?ref=area-page${fragmentFor(name)}` : `/?ref=area-page#${encodeScenario(scenario)}`
+  return `<div class="panel ${sizeId(size)}${never ? ' never' : ''}" data-size="${size}">
+          <p class="headline">${esc(headline)}</p>
+          <p class="sub">A typical ${size} here is ${num(scenario.sqft)} sq ft and rents for ${inrFull(scenario.rentMonthly)} a month.${saves}${same}</p>
+          ${caseRows(row, limit)}
+          ${threshold}
+          <a class="cta" href="${esc(href)}">Open ${size} in the calculator</a>
+        </div>`
+}
+
+// area: the entry from data/areas.js; rows: its compareAreas() row for each
+// size in SIZES; others: every area's name, for the links at the foot
+export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
   const name = area.name
   const slug = areaSlug(name)
   const url = `${SITE}/a/${slug}/`
-  // ?ref=area-page tells the visit tally this came from an area page, not a shared link
-  const calc = `/?ref=area-page${fragmentFor(name)}`
+  const row = rows[MAIN_SIZE]
   const a = areaAnswers(row, limit)
-  const gap = Math.round(row.gapMonthly / 1000) * 1000
-  const saves = gap > 0 ? `renting saves you ${inrFull(gap)} a month at first` : null
-  const title = `Buy vs rent in ${name}, Bangalore: ${a.headline} (${asOf})`
-  const description = `For a typical 2 BHK in ${name}, ${saves ? `${saves}. Buying` : 'buying'} breaks even in ${a.fd}, ${a.spend}, and ${a.equity}. Compare 1 BHK and 3 BHK too.`
-  const threshold = row.equityThreshold === null ? '' : ` With mutual funds, buying breaks even within ${limit} years only if they return less than ${row.equityThreshold}% a year.`
+  const title = pageTitle(name)
+  const description = pageDescription(name, row, limit)
   const links = others
     .filter((n) => n !== name)
-    .map((n) => `<a href="/a/${areaSlug(n)}/">${esc(n)}</a>`)
-    .join(' · ')
+    .map((n) => `<li><a href="/a/${areaSlug(n)}/">${esc(n)}</a></li>`)
+    .join('')
+  const radios = SIZES.map((size) => `<input type="radio" name="size" id="${sizeId(size)}" class="vh"${size === MAIN_SIZE ? ' checked' : ''} />`).join('\n        ')
+  const labels = SIZES.map((size) => `<label for="${sizeId(size)}">${size}</label>`).join('')
+  const panels = SIZES.map((size) => panel({ name, size, row: rows[size], main: row, limit })).join('\n        ')
+  const pick = SIZES.map((size) => {
+    const id = sizeId(size)
+    return `#${id}:checked ~ .${id} { display: block; }
+      #${id}:checked ~ .sizes label[for="${id}"] { background: #fff; color: var(--stone-900); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); }
+      #${id}:focus-visible ~ .sizes label[for="${id}"] { outline: 2px solid var(--teal-700); outline-offset: 2px; }`
+  }).join('\n      ')
 
   return `<!doctype html>
 <html lang="en">
@@ -94,50 +135,117 @@ export function renderAreaPage({ area, row, others, limit, asOf, city }) {
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <script>if (location.hash.length > 1) location.replace('/' + location.hash)</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
-      body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; color: #292524; background: #fafaf9; line-height: 1.55; }
-      main { max-width: 40rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
-      h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 1rem; color: #1c1917; }
-      h2 { font-size: 1.1rem; margin: 2rem 0 0.5rem; color: #1c1917; }
-      .lead { font-size: 1.15rem; }
-      .cta { display: inline-block; margin: 1.25rem 0; padding: 0.8rem 1.2rem; min-height: 44px; box-sizing: border-box; border-radius: 0.5rem; background: #1c1917; color: #fff; text-decoration: none; font-weight: 600; }
-      table { border-collapse: collapse; width: 100%; }
-      th, td { text-align: left; padding: 0.45rem 0.5rem 0.45rem 0; border-bottom: 1px solid #e7e5e4; vertical-align: top; }
-      th { font-weight: 500; color: #57534e; width: 45%; }
-      .small { font-size: 0.9rem; color: #57534e; }
-      a { color: #1c1917; }
-      .areas a { white-space: nowrap; }
+      :root {
+        --stone-100: oklch(97% .001 106.424); --stone-200: oklch(92.3% .003 48.717); --stone-300: oklch(86.9% .005 56.366);
+        --stone-600: oklch(44.4% .011 73.639); --stone-700: oklch(37.4% .01 67.558); --stone-900: oklch(21.6% .006 56.043);
+        --teal-50: oklch(98.4% .014 180.72); --teal-700: oklch(51.1% .096 186.391); --teal-800: oklch(43.7% .078 188.216); --teal-900: oklch(38.6% .063 188.416);
+        --indigo-50: oklch(96.2% .018 272.314); --indigo-800: oklch(39.8% .195 277.366); --indigo-900: oklch(35.9% .144 278.697);
+        --shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; color: var(--stone-900); background: var(--stone-100); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+      ::selection { background: var(--teal-50); color: var(--teal-900); }
+      a { color: inherit; text-underline-offset: 3px; }
+      main { max-width: 68rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+      .top { margin: 0 0 1rem; font-size: 0.875rem; color: var(--stone-600); }
+      .top a { color: var(--teal-800); font-weight: 600; text-decoration: none; }
+      h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 1.25rem; text-wrap: balance; }
+      h2 { font-size: 1.125rem; line-height: 1.3; margin: 0 0 0.75rem; }
+      .vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .sizes { display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.75rem; border-radius: 0.75rem; background: oklch(92.3% .003 48.717 / 0.7); }
+      .sizes label { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 0.5rem; font-size: 0.875rem; color: var(--stone-700); cursor: pointer; }
+      .sizes label:hover { background: rgb(255 255 255 / 0.6); }
+      .panel { display: none; border-radius: 1rem; padding: 1.5rem; color: #fff; background: var(--teal-800); box-shadow: var(--shadow); }
+      .panel.never { background: var(--indigo-800); }
+      ${pick}
+      .headline { margin: 0; font-size: 1.75rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
+      .sub { margin: 0.5rem 0 0; color: var(--teal-50); }
+      .never .sub { color: var(--indigo-50); }
+      .sub strong { color: #fff; font-weight: 600; }
+      .cases { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; grid-template-columns: 6.25rem 1fr; align-items: baseline; gap: 0.5rem 0.75rem; }
+      .cases li { display: contents; }
+      .fig { font-size: 1.25rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: rgb(255 255 255 / 0.8); }
+      .on .fig { font-size: 1.5rem; font-weight: 700; color: #fff; }
+      .unit { margin-left: 0.25rem; font-size: 0.875rem; font-weight: 600; letter-spacing: 0; }
+      .words { font-size: 0.875rem; line-height: 1.4; color: rgb(255 255 255 / 0.85); }
+      .on .words { font-weight: 600; color: #fff; }
+      .note { margin: 1rem 0 0; font-size: 0.875rem; color: rgb(255 255 255 / 0.85); }
+      .cta { display: inline-flex; align-items: center; min-height: 44px; margin-top: 1.25rem; padding: 0 1.25rem; border-radius: 999px; background: #fff; color: var(--teal-900); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+      .never .cta { color: var(--indigo-900); }
+      .cta:hover { background: var(--stone-100); }
+      .cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+      .after { margin: 1.25rem 0 0; color: var(--stone-700); max-width: 65ch; }
+      .after.small { margin-top: 0.5rem; font-size: 0.875rem; color: var(--stone-600); }
+      .card { background: #fff; border-radius: 1rem; padding: 1.25rem; box-shadow: var(--shadow); }
+      .side { display: grid; gap: 1rem; margin-top: 2rem; align-content: start; }
+      table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+      th, td { text-align: left; padding: 0.55rem 0.5rem 0.55rem 0; border-top: 1px solid var(--stone-200); vertical-align: top; }
+      tr:first-child th, tr:first-child td { border-top: 0; }
+      th { font-weight: 500; color: var(--stone-600); width: 48%; }
+      td { font-variant-numeric: tabular-nums; }
+      .fine { margin: 0.75rem 0 0; font-size: 0.875rem; color: var(--stone-600); }
+      .sure { margin: 0; padding-left: 1.1rem; font-size: 0.9375rem; color: var(--stone-700); }
+      .sure li + li { margin-top: 0.5rem; }
+      details { margin-top: 2rem; }
+      summary { padding: 0.65rem 0; font-weight: 600; cursor: pointer; }
+      .areas { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0 1rem; font-size: 0.9375rem; }
+      .areas a { display: flex; align-items: center; min-height: 2.25rem; color: var(--stone-700); }
+      footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--stone-200); font-size: 0.875rem; color: var(--stone-600); }
+      @media (min-width: 640px) {
+        main { padding: 2.5rem 1.5rem 4rem; }
+        h1 { font-size: 2.25rem; }
+        .headline { font-size: 1.875rem; }
+        .card { padding: 1.5rem; }
+      }
+      @media (min-width: 900px) {
+        .layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+        .side { margin-top: 4rem; } /* level with the card, below the size switch */
+      }
     </style>
   </head>
   <body>
     <main>
-      <p class="small"><a href="/">Buy vs Rent Bangalore</a> · area estimates as of ${esc(asOf)}</p>
+      <p class="top"><a href="/">Buy vs Rent Bangalore</a> · area estimates as of ${esc(asOf)}</p>
       <h1>Buy vs rent in ${esc(name)}, Bangalore</h1>
-      <p class="lead">For a typical 2 BHK in ${esc(name)}${saves ? `, ${esc(saves)}` : ''}. Buying breaks even in:</p>
-      ${answerList(a)}
-      <p class="small">${esc(threshold.trim())}</p>
-      <p>What you do with the difference often decides it more than the area does. An EMI forces you to save; rent doesn't. Sell before buying breaks even and renting would have left you richer.</p>
-      <a class="cta" href="${calc}">Open ${esc(name)} in the calculator</a>
-      <p class="small">Put in your own price, rent, down payment and tax regime; the answer changes with them.</p>
-
-      ${sizeSection(name, '1 BHK', limit)}
-      ${sizeSection(name, '3 BHK', limit)}
-
-      <h2>The estimates behind it</h2>
-      <table>
-        <tr><th>Price per sq ft, typical</th><td>${inrFull(area.pricePerSqft.mid)} (usual range ${inrFull(area.pricePerSqft.low)} to ${inrFull(area.pricePerSqft.high)})</td></tr>
-        <tr><th>Rent, new 2 BHK</th><td>${inrFull(row.rentMonthly)} a month</td></tr>
-        <tr><th>Price growth assumed</th><td>${row.appreciationPct}% a year (listing trends suggest up to ${row.appreciationListingPct}%)</td></tr>
-        <tr><th>Confidence in the price and rent</th><td>${esc(confidence(area.confidence))}</td></tr>
-        <tr><th>Confidence in the growth rate</th><td>${esc(confidence(area.appConfidence))}${area.growthByType ? ' (set by market type, not measured)' : ''}</td></tr>
-      </table>
-      <p class="small">${esc(name)}: ${esc(area.notes)}</p>
-
-      <h2>How sure is this?</h2>
-      <p class="small">These are researched estimates, not quotes. Prices come from listings, which run above registered sale values. City price growth starts from the official end: the RBI House Price Index puts Bangalore at ${city.officialPct}% a year over the ${city.years} years to ${esc(city.asOf)}. RBI publishes nothing below city level, so the differences between areas rest on listing trends. Stamp duty, registration, interiors, maintenance, tax on both sides and the tax on selling are all included; the calculator lists what it still leaves out. This is arithmetic, not financial advice.</p>
-
-      <h2>Other areas</h2>
-      <p class="areas small">${links}</p>
+      <div class="layout">
+        <section aria-label="The answer">
+          ${radios}
+          <div class="sizes" role="presentation">${labels}</div>
+          ${panels}
+          <p class="after">What you do with the difference often decides it more than the area does. An EMI forces you to save; rent doesn't. Sell before buying breaks even and renting would have left you richer.</p>
+          <p class="after small">Put in your own price, rent, down payment and tax regime; the answer changes with them.</p>
+        </section>
+        <div class="side">
+          <section class="card">
+            <h2>The estimates behind it</h2>
+            <table>
+              <tr><th>Price per sq ft, typical</th><td>${inrFull(area.pricePerSqft.mid)} (usual range ${inrFull(area.pricePerSqft.low)} to ${inrFull(area.pricePerSqft.high)})</td></tr>
+              ${SIZES.map((size) => `<tr><th>Rent, new ${size}</th><td>${inrFull(rows[size].rentMonthly)} a month</td></tr>`).join('\n              ')}
+              <tr><th>Price growth assumed</th><td>${row.appreciationPct}% a year (listing trends suggest up to ${row.appreciationListingPct}%)</td></tr>
+              <tr><th>Confidence in the price and rent</th><td>${esc(confidence(area.confidence))}</td></tr>
+              <tr><th>Confidence in the growth rate</th><td>${esc(confidence(area.appConfidence))}${area.growthByType ? ' (set by market type, not measured)' : ''}</td></tr>
+            </table>
+            <p class="fine">${esc(name)}: ${esc(area.notes)}</p>
+          </section>
+          <section class="card">
+            <h2>How sure is this?</h2>
+            <ul class="sure">
+              <li>These are researched estimates, not quotes. Prices come from listings, which run above registered sale values.</li>
+              <li>City price growth starts from the official end: the RBI House Price Index puts Bangalore at ${city.officialPct}% a year over the ${city.years} years to ${esc(city.asOf)}. RBI publishes nothing below city level, so the differences between areas rest on listing trends.</li>
+              <li>Stamp duty, registration, interiors, maintenance, tax on both sides and the tax on selling are all included; the calculator lists what it still leaves out. This is arithmetic, not financial advice.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <details>
+        <summary>Other areas (${others.length - 1})</summary>
+        <ul class="areas">${links}</ul>
+      </details>
+      <footer><a href="/">Buy vs Rent Bangalore</a> · open source on <a href="https://github.com/coder-kuttappan/bangalore-buy-vs-rent">GitHub</a></footer>
     </main>
   </body>
 </html>
