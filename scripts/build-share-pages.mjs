@@ -19,7 +19,7 @@ const names = AREAS.map((a) => a.name)
 for (const row of rows) {
   const area = AREAS.find((a) => a.name === row.name)
   const sizeRows = Object.fromEntries(SIZES.map((size) => [size, bySize[size].find((r) => r.name === row.name)]))
-  const html = renderAreaPage({ area, rows: sizeRows, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
+  const html = renderAreaPage({ area, rows: sizeRows, cityRows: rows, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
   const slug = areaSlug(row.name)
   mkdirSync(new URL(`../dist/a/${slug}/`, import.meta.url), { recursive: true })
   writeFileSync(new URL(`../dist/a/${slug}/index.html`, import.meta.url), html)

@@ -14,7 +14,7 @@ const names = AREAS.map((a) => a.name)
 const page = (name) => {
   const area = AREAS.find((a) => a.name === name)
   const sizeRows = Object.fromEntries(SIZES.map((size) => [size, bySize[size].find((r) => r.name === name)]))
-  return renderAreaPage({ area, rows: sizeRows, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
+  return renderAreaPage({ area, rows: sizeRows, cityRows: rows, others: names, limit: LIMIT, asOf: DATA_ASOF, city: CITY_APPRECIATION })
 }
 
 test('an area page can be indexed and points at itself', () => {
@@ -88,4 +88,16 @@ test('titles and descriptions fit in search results', () => {
 
 test('large flats write the size Indian style', () => {
   assert.match(page('Sarjapur Road'), /1,650 sq ft/)
+})
+
+test('every area page explains the answer in rupees for each size, compares nearby areas and answers common questions', () => {
+  for (const name of names) {
+    const html = page(name)
+    for (const id of ['s1', 's2', 's3']) assert.match(html, new RegExp(`<div class="explain ${id}">`))
+    assert.match(html, /What would change the answer/)
+    assert.match(html, new RegExp(`How ${name} compares`))
+    assert.equal((html.match(/<ul class="near">(.*?)<\/ul>/)[1].match(/<li>/g) || []).length, 5)
+    assert.match(html, /Common questions/)
+    assert.doesNotMatch(html, /undefined|NaN/)
+  }
 })

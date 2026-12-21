@@ -13,7 +13,9 @@
 // "#", so a preview can only describe the area's typical estimate, not the
 // sharer's own numbers.
 
-import { defaultsFor, encodeScenario } from './scenario.js'
+import { simulate, findBreakEven } from './calc.js'
+import { defaultsFor, encodeScenario, investOption, toSimInputs } from './scenario.js'
+import { AREAS } from '../data/areas.js'
 import { aboutYears, halfYears, inrFull } from './format.js'
 import { KINDS, rowWords } from './kinds.js'
 
@@ -93,9 +95,123 @@ function panel({ name, size, row, main, limit }) {
         </div>`
 }
 
+// Money in words, as people say it: "₹1.41 crore", "₹55.1 lakh", "₹47,000".
+function money(v) {
+  if (v >= 1e7) return `₹${(v / 1e7).toFixed(2)} crore`
+  if (v >= 99500) return `₹${(v / 1e5).toFixed(1).replace(/\.0$/, '')} lakh`
+  return inrFull(Math.round(v / 1000) * 1000)
+}
+
+// straight-line distance in km between two [lat, lon] points (as in Nearby.jsx)
+function km([a, b], [c, d]) {
+  const r = Math.PI / 180
+  return 6371 * Math.hypot((d - b) * r * Math.cos(((a + c) / 2) * r), (c - a) * r)
+}
+
+const AT = Object.fromEntries(AREAS.map((a) => [a.name, a.at]))
+const FD_YEARS = (be, limit) => (be === null ? `more than ${limit} years` : aboutYears(be))
+
+// The plain-language reading of one size's answer, in rupees, and what would
+// change it. Shown under the card, and switched with it.
+function explainer({ name, size, row, limit, city }) {
+  const s = defaultsFor(name, size)
+  const fdInputs = toSimInputs({ ...s, ...investOption('fd', s) })
+  const sim = simulate(fdInputs)
+  const price = fdInputs.price
+  const down = fdInputs.downPayment
+  const be = row.fd.breakEven
+  const atCity = findBreakEven({ ...fdInputs, appreciationPct: city.officialPct })
+  const growthLine = row.appreciationPct === city.officialPct ? '' : row.appreciationPct > city.officialPct
+    ? `<li><strong>Slower price growth.</strong> We assume prices here rise ${row.appreciationPct}% a year. At the city-wide rate from RBI's House Price Index (${city.officialPct}%), buying would break even in ${FD_YEARS(atCity, limit)}.</li>`
+    : `<li><strong>Faster price growth.</strong> We assume prices here rise ${row.appreciationPct}% a year, below the city-wide rate from RBI's House Price Index (${city.officialPct}%). At that rate, buying would break even in ${FD_YEARS(atCity, limit)}.</li>`
+  const equity = row.equity.breakEven === null
+    ? (row.equityThreshold === null
+      ? `renting stays ahead for ${limit} years whatever they return.`
+      : `renting stays ahead unless they return less than ${row.equityThreshold}% a year.`)
+    : `buying takes ${aboutYears(row.equity.breakEven)} to break even instead.`
+  const spend = row.spend.breakEven === null
+    ? `buying still doesn't break even within ${limit} years.`
+    : `buying breaks even in ${aboutYears(row.spend.breakEven)}. An EMI forces you to save; rent doesn't.`
+  const story = be === null
+    ? `For ${limit} years, renting and putting the difference in an FD leaves you richer than buying.`
+    : `For the first ${aboutYears(be)}, renting and putting the difference in an FD leaves you richer. After that, buying comes out ahead: the flat keeps gaining value while the loan shrinks.`
+  return `<div class="explain ${sizeId(size)}">
+          <h2>What this means in rupees</h2>
+          <p>A typical ${size} here costs about ${money(price)}. With ${s.downPaymentPct}% down, you'd pay about ${money(down + sim.upfrontCosts)} upfront: the ${money(down)} down payment, plus stamp duty, registration and interiors. Your EMI would be about ${money(sim.emi)} a month for ${s.tenureYears} years, at ${s.loanRatePct}% interest. Renting the same flat costs ${inrFull(s.rentMonthly)} a month.</p>
+          <p>${story}</p>
+          <h2>What would change the answer</h2>
+          <ul class="changes">
+            ${be === null ? '' : `<li><strong>Selling sooner.</strong> If you might sell within ${aboutYears(be)}, renting leaves you richer.</li>`}
+            <li><strong>Investing instead.</strong> If you'd put the difference in mutual funds and leave it there, ${equity}</li>
+            ${growthLine}
+            <li><strong>Spending the difference.</strong> If you'd just spend what renting saves, ${spend}</li>
+          </ul>
+        </div>`
+}
+
+// this area beside its four nearest, fastest first, and where it sits in the city
+function compare({ name, cityRows, limit }) {
+  const here = AT[name]
+  const mine = cityRows.find((r) => r.name === name)
+  const nearest = cityRows
+    .filter((r) => r.name !== name && AT[r.name])
+    .sort((a, b) => km(here, AT[a.name]) - km(here, AT[b.name]))
+    .slice(0, 4)
+  const list = [mine, ...nearest].sort((a, b) => (a.fd.breakEven ?? Infinity) - (b.fd.breakEven ?? Infinity))
+  const key = (r) => r.fd.breakEven ?? Infinity
+  const slower = cityRows.filter((r) => key(r) > key(mine)).length
+  const rank = mine.fd.breakEven === null
+    ? `For a typical 2 BHK, buying doesn't break even within ${limit} years here.`
+    : `For a typical 2 BHK, buying breaks even sooner here than in ${slower} of the other ${cityRows.length - 1} Bangalore areas we cover.`
+  const item = (r) => {
+    const label = r.name === name ? `<strong>${esc(r.name)}</strong>` : `<a href="/a/${areaSlug(r.name)}/">${esc(r.name)}</a>`
+    const yrs = r.fd.breakEven === null ? `${limit}+ years` : aboutYears(r.fd.breakEven)
+    return `<li>${label}<span>${yrs}</span></li>`
+  }
+  return `<section class="card">
+            <h2>How ${esc(name)} compares</h2>
+            <p class="fine top0">${rank} Nearby, with what renting saves put in an FD:</p>
+            <ul class="near">${list.map(item).join('')}</ul>
+          </section>`
+}
+
+const CONFIDENCE_MEANS = {
+  high: 'we found plenty of listings and rents here, so the price and rent are fairly solid',
+  'med-high': 'we found a good number of listings here, so the price and rent are a reasonable guide',
+  med: 'listings here vary quite a bit, so treat the price and rent as a guide rather than exact',
+  low: 'data here is thin, so treat the price and rent as a rough guide and check real quotes',
+}
+
+function about({ area, rows, limit }) {
+  const r2 = rows['2 BHK']
+  const s = defaultsFor(area.name, '2 BHK')
+  const price = s.pricePerSqft * s.sqft
+  const emi = simulate(toSimInputs({ ...s, ...investOption('fd', s) })).emi
+  const growth = area.growthByType
+    ? `There isn't enough price history to measure growth here, so we use the rate for this kind of market: ${area.appreciationPct}% a year.`
+    : `We assume prices rise ${area.appreciationPct}% a year, from how listings here have moved over the years.`
+  const be = r2.fd.breakEven
+  const verdict = be === null
+    ? `For a typical 2 BHK, renting comes out ahead for at least ${limit} years if you put what renting saves in an FD.`
+    : `For a typical 2 BHK, buying breaks even in ${aboutYears(be)} if you put what renting saves in an FD. Stay longer than that and buying likely leaves you richer; move sooner and renting does.`
+  const qa = [
+    [`Is it better to buy or rent a flat in ${area.name}?`, `It depends mostly on how long you'll stay and what you'd do with the money renting saves. ${verdict} If you'd invest the difference in mutual funds instead, ${r2.equity.breakEven === null ? 'renting stays ahead' : `buying takes ${aboutYears(r2.equity.breakEven)}`}.`],
+    [`How much does a 2 BHK cost in ${area.name}?`, `About ${money(price)} for a typical ${num(s.sqft)} sq ft flat at ${inrFull(s.pricePerSqft)} per sq ft. Older or resale flats start near ${inrFull(area.pricePerSqft.low)} per sq ft; new launches from top builders go up to about ${inrFull(area.pricePerSqft.high)}.`],
+    [`What is the rent for a 2 BHK in ${area.name}?`, `About ${inrFull(rows['2 BHK'].rentMonthly)} a month for a newer flat. A 1 BHK is about ${inrFull(rows['1 BHK'].rentMonthly)} and a 3 BHK about ${inrFull(rows['3 BHK'].rentMonthly)}.`],
+    [`What EMI would I pay on a 2 BHK in ${area.name}?`, `About ${money(emi)} a month, borrowing ${100 - s.downPaymentPct}% of the price at ${s.loanRatePct}% for ${s.tenureYears} years. The calculator lets you change the down payment, rate and term.`],
+  ]
+  return `<section class="about">
+        <h2>About ${esc(area.name)}</h2>
+        <p>Our research note: ${esc(area.notes)}.</p>
+        <p>How solid the numbers are: ${CONFIDENCE_MEANS[area.confidence] || 'treat the price and rent as a guide'}. ${growth}</p>
+        <h2>Common questions</h2>
+        ${qa.map(([q, a]) => `<h3>${esc(q)}</h3>\n        <p>${esc(a)}</p>`).join('\n        ')}
+      </section>`
+}
+
 // area: the entry from data/areas.js; rows: its compareAreas() row for each
-// size in SIZES; others: every area's name, for the links at the foot
-export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
+// size in SIZES; cityRows: every area's 2 BHK row; others: every area's name
+export function renderAreaPage({ area, rows, cityRows, others, limit, asOf, city }) {
   const name = area.name
   const slug = areaSlug(name)
   const url = `${SITE}/a/${slug}/`
@@ -110,6 +226,7 @@ export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
   const radios = SIZES.map((size) => `<input type="radio" name="size" id="${sizeId(size)}" class="vh"${size === MAIN_SIZE ? ' checked' : ''} />`).join('\n        ')
   const labels = SIZES.map((size) => `<label for="${sizeId(size)}">${size}</label>`).join('')
   const panels = SIZES.map((size) => panel({ name, size, row: rows[size], main: row, limit })).join('\n        ')
+  const explainers = SIZES.map((size) => explainer({ name, size, row: rows[size], limit, city })).join('\n        ')
   const pick = SIZES.map((size) => {
     const id = sizeId(size)
     return `#${id}:checked ~ .${id} { display: block; }
@@ -178,6 +295,22 @@ export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
       .never .cta { color: var(--indigo-900); }
       .cta:hover { background: var(--stone-100); }
       .cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+      .explain { display: none; margin-top: 2rem; max-width: 65ch; }
+      .explain h2 + p { margin-top: 0; }
+      .explain p { margin: 0.75rem 0 0; color: var(--stone-700); }
+      .explain h2:not(:first-child) { margin-top: 1.75rem; }
+      .changes { margin: 0; padding-left: 1.1rem; color: var(--stone-700); }
+      .changes li + li { margin-top: 0.6rem; }
+      .changes strong, .about strong { color: var(--stone-900); font-weight: 600; }
+      .top0 { margin-top: 0; }
+      .near { list-style: none; margin: 0.75rem 0 0; padding: 0; }
+      .near li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; min-height: 2.75rem; border-top: 1px solid var(--stone-200); font-variant-numeric: tabular-nums; }
+      .near li:first-child { border-top: 0; }
+      .near span { color: var(--stone-600); white-space: nowrap; }
+      .about { margin-top: 3rem; max-width: 65ch; }
+      .about p { margin: 0.5rem 0 0; color: var(--stone-700); }
+      .about h2:not(:first-child) { margin-top: 2rem; }
+      .about h3 { font-size: 1rem; margin: 1.25rem 0 0; }
       .after { margin: 1.25rem 0 0; color: var(--stone-700); max-width: 65ch; }
       .after.small { margin-top: 0.5rem; font-size: 0.875rem; color: var(--stone-600); }
       .card { background: #fff; border-radius: 1rem; padding: 1.25rem; box-shadow: var(--shadow); }
@@ -216,10 +349,11 @@ export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
           ${radios}
           <div class="sizes" role="presentation">${labels}</div>
           ${panels}
-          <p class="after">What you do with the difference often decides it more than the area does. An EMI forces you to save; rent doesn't. Sell before buying breaks even and renting would have left you richer.</p>
-          <p class="after small">Put in your own price, rent, down payment and tax regime; the answer changes with them.</p>
+          <p class="after small">Put in your own price, rent, down payment and tax regime in the calculator; the answer changes with them.</p>
+          ${explainers}
         </section>
         <div class="side">
+          ${compare({ name, cityRows, limit })}
           <section class="card">
             <h2>The estimates behind it</h2>
             <table>
@@ -229,7 +363,6 @@ export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
               <tr><th>Confidence in the price and rent</th><td>${esc(confidence(area.confidence))}</td></tr>
               <tr><th>Confidence in the growth rate</th><td>${esc(confidence(area.appConfidence))}${area.growthByType ? ' (set by market type, not measured)' : ''}</td></tr>
             </table>
-            <p class="fine">${esc(name)}: ${esc(area.notes)}</p>
           </section>
           <section class="card">
             <h2>How sure is this?</h2>
@@ -241,6 +374,7 @@ export function renderAreaPage({ area, rows, others, limit, asOf, city }) {
           </section>
         </div>
       </div>
+      ${about({ area, rows, limit })}
       <details>
         <summary>Other areas (${others.length - 1})</summary>
         <ul class="areas">${links}</ul>
