@@ -3,13 +3,15 @@
 //   That page sends the visitor straight on to the calculator, scenario intact,
 //   exactly as before.
 // - Opened without a "#" (from a search engine, or typed), it is a real page
-//   about that area: the answer for a typical 2 BHK, the estimates behind it,
+//   about that area: answers for all three flat sizes, the estimates behind it,
 //   how sure we are, and a link into the calculator. Search engines index it.
 //
 // Link previews are fetched by servers that never see the part of a link after
 // "#", so a preview can only describe the area's typical estimate, not the
 // sharer's own numbers.
 
+import { findBreakEven } from './calc.js'
+import { defaultsFor, encodeScenario, investOption, toSimInputs } from './scenario.js'
 import { aboutYears, inrFull } from './format.js'
 import { KINDS, rowWords } from './kinds.js'
 
@@ -34,6 +36,27 @@ export function areaAnswers(row, limit) {
   return out
 }
 
+const answerList = (a) => `<ul>
+        <li><strong>${esc(a.fd)}</strong></li>
+        <li>${esc(a.spend)}</li>
+        <li>${esc(a.equity)}</li>
+      </ul>`
+
+function sizeSection(name, size, limit) {
+  const scenario = defaultsFor(name, size)
+  const row = {}
+  for (const kind of KINDS) {
+    const inputs = toSimInputs({ ...scenario, ...investOption(kind, scenario) })
+    row[kind] = { breakEven: findBreakEven(inputs) }
+  }
+  return `<section>
+        <h2>Typical ${size}</h2>
+        <p>For ${scenario.sqft} sq ft at ${inrFull(scenario.rentMonthly)} a month in rent, buying breaks even in:</p>
+        ${answerList(areaAnswers(row, limit))}
+        <a class="cta" href="/?ref=area-page#${esc(encodeScenario(scenario))}">Open ${size} in the calculator</a>
+      </section>`
+}
+
 // area: the entry from data/areas.js; row: its compareAreas() row;
 // others: every area's name, for the links at the foot of the page
 export function renderAreaPage({ area, row, others, limit, asOf, city }) {
@@ -46,7 +69,7 @@ export function renderAreaPage({ area, row, others, limit, asOf, city }) {
   const gap = Math.round(row.gapMonthly / 1000) * 1000
   const saves = gap > 0 ? `renting saves you ${inrFull(gap)} a month at first` : null
   const title = `Buy vs rent in ${name}, Bangalore: ${a.headline} (${asOf})`
-  const description = `Deciding whether to buy in ${name}? ${saves ? `For a typical 2 BHK, ${saves}. ` : ''}Buying breaks even in ${a.fd}, ${a.spend}, and ${a.equity}. Check your own numbers.`
+  const description = `For a typical 2 BHK in ${name}, ${saves ? `${saves}. Buying` : 'buying'} breaks even in ${a.fd}, ${a.spend}, and ${a.equity}. Compare 1 BHK and 3 BHK too.`
   const threshold = row.equityThreshold === null ? '' : ` With mutual funds, buying breaks even within ${limit} years only if they return less than ${row.equityThreshold}% a year.`
   const links = others
     .filter((n) => n !== name)
@@ -91,15 +114,14 @@ export function renderAreaPage({ area, row, others, limit, asOf, city }) {
       <p class="small"><a href="/">Buy vs Rent Bangalore</a> · area estimates as of ${esc(asOf)}</p>
       <h1>Buy vs rent in ${esc(name)}, Bangalore</h1>
       <p class="lead">For a typical 2 BHK in ${esc(name)}${saves ? `, ${esc(saves)}` : ''}. Buying breaks even in:</p>
-      <ul>
-        <li><strong>${esc(a.fd)}</strong></li>
-        <li>${esc(a.spend)}</li>
-        <li>${esc(a.equity)}</li>
-      </ul>
+      ${answerList(a)}
       <p class="small">${esc(threshold.trim())}</p>
       <p>What you do with the difference often decides it more than the area does. An EMI forces you to save; rent doesn't. Sell before buying breaks even and renting would have left you richer.</p>
       <a class="cta" href="${calc}">Open ${esc(name)} in the calculator</a>
       <p class="small">Put in your own price, rent, down payment and tax regime; the answer changes with them.</p>
+
+      ${sizeSection(name, '1 BHK', limit)}
+      ${sizeSection(name, '3 BHK', limit)}
 
       <h2>The estimates behind it</h2>
       <table>

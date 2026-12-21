@@ -3,9 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { simulate, findBreakEven, BREAK_EVEN_LIMIT_YEARS as LIMIT } from '../src/lib/calc.js'
-import { compareAreas, defaultsFor } from '../src/lib/scenario.js'
+import { compareAreas, defaultsFor, decodeScenario } from '../src/lib/scenario.js'
 import { AREAS, DATA_ASOF, CITY_APPRECIATION } from '../src/data/areas.js'
-import { renderAreaPage, renderSitemap, areaSlug, SITE } from '../src/lib/areaPage.js'
+import { areaAnswers, renderAreaPage, renderSitemap, areaSlug, SITE } from '../src/lib/areaPage.js'
 
 const rows = compareAreas(defaultsFor(), simulate, findBreakEven)
 const names = AREAS.map((a) => a.name)
@@ -43,4 +43,19 @@ test('the sitemap lists the home page and every area page', () => {
   const xml = renderSitemap(names.map(areaSlug))
   assert.match(xml, new RegExp(`<loc>${SITE}/</loc>`))
   for (const name of names) assert.match(xml, new RegExp(`<loc>${SITE}/a/${areaSlug(name)}/</loc>`))
+})
+
+test('each extra flat size matches the calculator and links to the right scenario', () => {
+  for (const size of ['1 BHK', '3 BHK']) {
+    const expected = compareAreas(defaultsFor(undefined, size), simulate, findBreakEven)
+    for (const row of expected) {
+      const html = page(row.name)
+      const section = html.split(`<h2>Typical ${size}</h2>`)[1]?.split('</section>')[0]
+      assert.ok(section, `${row.name}: missing ${size}`)
+      const answers = areaAnswers(row, LIMIT)
+      for (const kind of ['fd', 'spend', 'equity']) assert.ok(section.includes(answers[kind]))
+      const [, fragment] = section.match(/href="\/\?ref=area-page#([^"]+)"/)
+      assert.deepEqual(decodeScenario(fragment.replaceAll('&amp;', '&')), defaultsFor(row.name, size))
+    }
+  }
 })
