@@ -20,6 +20,9 @@ textarea {
    the number printed on each area. */
 .leaflet-tile-pane { filter: grayscale(1) contrast(0.9) brightness(1.08); opacity: 0.75; }
 .leaflet-container { font-family: inherit; background: #f5f5f4; }
+/* closed, the map is a still picture on white, like the area pages' map */
+.map-still .leaflet-container { background: #fff; cursor: default; }
+.map-still .leaflet-interactive { cursor: pointer; }
 .area-label span {
   position: absolute;
   transform: translate(-50%, -50%);

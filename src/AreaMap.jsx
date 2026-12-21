@@ -5,10 +5,15 @@ import { circle } from './lib/mapScale'
 
 // A real map of Bangalore. The wards that make up each of our areas are
 // shaded by how long buying takes to break even; the rest of the city is left
-// unshaded because we have no estimate for it. Street map underneath from
-// OpenStreetMap, ward boundaries from DataMeet (see scripts/build-map.mjs).
+// pale because we have no estimate for it. Ward boundaries from DataMeet (see
+// scripts/build-map.mjs).
+// In the page the map is a still picture of the whole city, drawn like the one
+// on the area pages: no street map, white borders, no zooming. Expanded, it
+// becomes a real map: the OpenStreetMap streets fade in underneath, and it
+// zooms and pans, with each area's number once you zoom in.
 
-const NO_DATA = { color: '#a8a29e', weight: 1, opacity: 0.9, dashArray: '3 3', fill: false, interactive: false }
+const NO_DATA = { color: '#a8a29e', weight: 0.75, opacity: 0.9, dashArray: '3 3', fill: true, fillColor: '#f5f5f4', fillOpacity: 1, interactive: false }
+const WARDS_CREDIT = 'wards: DataMeet (CC BY 4.0)'
 
 
 // colourFor(area) -> fill colour; labelFor(area) -> number on the map; tipFor(area) -> hover text
@@ -18,35 +23,40 @@ export default function AreaMap({ data, colourFor, labelFor, tipFor, selected, o
   const shapes = useRef({}) // area name -> its polygons
   const labels = useRef({}) // area name -> its label marker
   const cityBounds = useRef(null)
+  const streets = useRef(null) // the street map, shown only when expanded
+  const zoomButtons = useRef(null)
+  const blanks = useRef([]) // wards with no estimate
   const handlers = useRef({ onPick })
   useEffect(() => { handlers.current = { onPick } })
 
   // build the map once the ward data is in
   useEffect(() => {
     if (!data || mapRef.current) return
-    // On a touch screen one finger scrolls the page, never the map: no
-    // dragging, and a tap picks an area. Zoom with the buttons or two fingers.
+    // Starts as a still picture: nothing to drag or zoom, so one finger always
+    // scrolls the page, and a tap picks an area. Expanding turns it into a map.
     const map = L.map(holder.current, {
-      scrollWheelZoom: false, zoomSnap: 0.25, attributionControl: true,
-      dragging: !L.Browser.mobile,
+      zoomControl: false, zoomSnap: 0.25, attributionControl: true,
+      scrollWheelZoom: false, dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false,
     })
     mapRef.current = map
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    map.attributionControl.setPrefix(false).addAttribution(WARDS_CREDIT)
+    streets.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 15,
       minZoom: 9,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · wards: DataMeet (CC BY 4.0)',
-    }).addTo(map)
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    })
+    zoomButtons.current = L.control.zoom({ position: 'topleft' })
 
     const city = [] // every point of every ward: the view is fitted to the city itself
     const byArea = {}
     for (const [area, rings] of data.wards) {
       city.push(...rings.flat())
-      if (!area) L.polygon(rings, NO_DATA).addTo(map)
+      if (!area) blanks.current.push(L.polygon(rings, NO_DATA).addTo(map))
       else (byArea[area] ||= []).push(...rings)
     }
     for (const [area, info] of Object.entries(data.areas)) {
       const rings = byArea[area] || [circle(info.centre)]
-      const layer = L.polygon(rings, { weight: 1, fillOpacity: 0.78 }).addTo(map)
+      const layer = L.polygon(rings, { weight: 0.75, fillOpacity: 0.85 }).addTo(map)
       layer.on('click', () => handlers.current.onPick(area))
       layer.bindTooltip(area, { sticky: true, direction: 'top', opacity: 0.95 })
       shapes.current[area] = layer
@@ -66,15 +76,28 @@ export default function AreaMap({ data, colourFor, labelFor, tipFor, selected, o
     // the panel can grow (Expand) or the window resize: keep the map filling it
     const ro = new ResizeObserver(() => map.invalidateSize())
     ro.observe(holder.current)
-    return () => { ro.disconnect(); map.remove(); mapRef.current = null; shapes.current = {}; labels.current = {} }
+    return () => { ro.disconnect(); map.remove(); mapRef.current = null; shapes.current = {}; labels.current = {}; blanks.current = [] }
   }, [data])
 
-  // expanded, the map is the page: let the mouse wheel and a finger move it
+  // expanded, the map is the page: streets underneath, and the wheel, a finger,
+  // the buttons and the keyboard all move it. Closed, it's a picture again.
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    if (big) { map.scrollWheelZoom.enable(); map.dragging.enable() }
-    else { map.scrollWheelZoom.disable(); if (L.Browser.mobile) map.dragging.disable() }
+    const moves = [map.scrollWheelZoom, map.dragging, map.touchZoom, map.doubleClickZoom, map.boxZoom, map.keyboard]
+    if (big) {
+      streets.current.addTo(map).bringToBack()
+      zoomButtons.current.addTo(map)
+      moves.forEach((m) => m.enable())
+    } else {
+      streets.current.remove()
+      zoomButtons.current.remove()
+      moves.forEach((m) => m.disable())
+    }
+    // with streets underneath, let them show through: blank wards go clear and
+    // shaded areas a little lighter
+    for (const w of blanks.current) w.setStyle({ fillOpacity: big ? 0 : 1 })
+    for (const layer of Object.values(shapes.current)) layer.setStyle({ fillOpacity: big ? 0.7 : 0.85 })
     // refit the city to the new size once the panel has grown or shrunk
     const t = setTimeout(() => {
       map.invalidateSize()
@@ -91,8 +114,8 @@ export default function AreaMap({ data, colourFor, labelFor, tipFor, selected, o
       layer.setStyle({
         fillColor: fill,
         color: isSelected ? '#1c1917' : '#ffffff',
-        opacity: isSelected ? 1 : 0.7,
-        weight: isSelected ? 2.5 : 1,
+        opacity: 1,
+        weight: isSelected ? 2.5 : 0.75,
       })
       if (isSelected) layer.bringToFront()
       const el = labels.current[area]?.getElement()
@@ -104,12 +127,15 @@ export default function AreaMap({ data, colourFor, labelFor, tipFor, selected, o
     }
   })
 
+  // Leaflet owns the inner box's classes; React only styles the outer one, so
+  // a re-render can't wipe Leaflet's own classes
   return (
     <div
-      ref={holder}
-      className={`w-full overflow-hidden rounded-xl ${big ? 'min-h-[60vh] flex-1' : fill ? 'min-h-[340px] flex-1' : 'area-map'}`}
+      className={`relative w-full overflow-hidden rounded-xl ${big ? 'min-h-[60vh] flex-1' : fill ? 'min-h-[340px] flex-1' : 'area-map'} ${big ? '' : 'map-still'}`}
       role="img"
       aria-label="Map of Bangalore with areas shaded by years until buying breaks even. The table of all areas has the same numbers."
-    />
+    >
+      <div ref={holder} className="absolute inset-0" />
+    </div>
   )
 }

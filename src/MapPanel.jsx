@@ -48,7 +48,7 @@ export default function MapPanel({ rows, kind, selected, onPick, fill = false })
           ))}
         </div>
         <figcaption className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-stone-600">
-          <span>Years to break even. Zoom in for each area's number.</span>
+          <span>Years to break even. Expand the map to zoom in and see each area's number.</span>
           <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm border border-dashed border-stone-400" />No estimate</span>
         </figcaption>
       </figure>
