@@ -8,6 +8,7 @@ import { halfYears } from '../src/lib/format.js'
 import { compareAreas, defaultsFor, decodeScenario } from '../src/lib/scenario.js'
 import { AREAS, DATA_ASOF, CITY_APPRECIATION } from '../src/data/areas.js'
 import { renderCityMap } from '../src/lib/staticMap.js'
+import { AREA_ABOUT } from '../src/data/areaAbout.js'
 import { renderAreaPage, renderSitemap, areaSlug, pageTitle, pageDescription, SITE, SIZES } from '../src/lib/areaPage.js'
 
 const bySize = Object.fromEntries(SIZES.map((size) => [size, compareAreas(defaultsFor(undefined, size), simulate, findBreakEven)]))
@@ -109,4 +110,27 @@ test('every area page shows the city map with that area outlined, and the map co
   for (const name of names) assert.match(page(name), new RegExp(`aria-label="Map of Bangalore with ${name} outlined"`))
   const svg = renderCityMap(mapData, rows)
   for (const name of names) assert.ok(svg.includes(`<title>${name}</title>`), name)
+})
+
+// The plain-language notes repeat some figures; if an area's data changes,
+// its note must be rewritten too.
+test('every area has a plain-language note, and its rupee figures match that area', () => {
+  const n = (t) => Number(t.replace(/,/g, ''))
+  for (const area of AREAS) {
+    const text = AREA_ABOUT[area.name]
+    assert.ok(text, `${area.name}: no note`)
+    const allowed = new Set([
+      ...Object.values(area.pricePerSqft), ...Object.values(area.rentNew),
+      ...Object.values(area.rent2bhk), ...Object.values(area.rent3bhk),
+    ])
+    for (const [, a, b] of area.notes.matchAll(/(\d+(?:\.\d+)?)(?:–(\d+(?:\.\d+)?))?k/g)) {
+      allowed.add(Number(a) * 1000)
+      if (b) allowed.add(Number(b) * 1000)
+    }
+    for (const [, a, b] of text.matchAll(/₹([\d,]+)(?:–([\d,]+))?/g)) {
+      assert.ok(allowed.has(n(a)), `${area.name}: ₹${a} is not in its data`)
+      if (b) assert.ok(allowed.has(n(b)), `${area.name}: ${b} is not in its data`)
+    }
+  }
+  assert.equal(Object.keys(AREA_ABOUT).length, AREAS.length)
 })

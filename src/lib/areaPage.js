@@ -16,6 +16,7 @@
 import { simulate, findBreakEven } from './calc.js'
 import { defaultsFor, encodeScenario, investOption, toSimInputs } from './scenario.js'
 import { AREAS } from '../data/areas.js'
+import { AREA_ABOUT } from '../data/areaAbout.js'
 import { renderHighlight } from './staticMap.js'
 import { at, GRADIENT, TICKS } from './mapScale.js'
 import { aboutYears, halfYears, inrFull } from './format.js'
@@ -204,7 +205,7 @@ function about({ area, rows, limit }) {
   ]
   return `<section class="about">
         <h2>About ${esc(area.name)}</h2>
-        <p>Our research note: ${esc(area.notes)}.</p>
+        <p>${esc(AREA_ABOUT[area.name] || `${area.notes}.`)}</p>
         <p>How solid the numbers are: ${CONFIDENCE_MEANS[area.confidence] || 'treat the price and rent as a guide'}. ${growth}</p>
         <h2>Common questions</h2>
         ${qa.map(([q, a]) => `<h3>${esc(q)}</h3>\n        <p>${esc(a)}</p>`).join('\n        ')}
