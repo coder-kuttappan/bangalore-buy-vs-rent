@@ -136,12 +136,17 @@ function explainer({ name, size, row, limit, city }) {
     ? `buying still doesn't break even within ${limit} years.`
     : `buying breaks even in ${aboutYears(row.spend.breakEven)}. An EMI forces you to save; rent doesn't.`
   const story = be === null
-    ? `For ${limit} years, renting and putting the difference in an FD leaves you richer than buying.`
-    : `For the first ${aboutYears(be)}, renting and putting the difference in an FD leaves you richer. After that, buying comes out ahead: the flat keeps gaining value while the loan shrinks.`
+    ? `<li><strong>For ${limit} years:</strong> renting and putting the difference in an FD leaves you richer than buying.</li>`
+    : `<li><strong>First ${aboutYears(be)}:</strong> renting and putting the difference in an FD leaves you richer.</li><li><strong>After that:</strong> buying comes out ahead, because the flat keeps gaining value while the loan shrinks.</li>`
   return `<div class="explain ${sizeId(size)}">
           <h2>What this means in rupees</h2>
-          <p>A typical ${size} here costs about ${money(price)}. With ${s.downPaymentPct}% down, you'd pay about ${money(down + sim.upfrontCosts)} upfront: the ${money(down)} down payment, plus stamp duty, registration and interiors. Your EMI would be about ${money(sim.emi)} a month for ${s.tenureYears} years, at ${s.loanRatePct}% interest. Renting the same flat costs ${inrFull(s.rentMonthly)} a month.</p>
-          <p>${story}</p>
+          <dl class="facts">
+            <div><dt>Price</dt><dd>about ${money(price)} for ${num(s.sqft)}&nbsp;sq&nbsp;ft</dd></div>
+            <div><dt>Upfront</dt><dd>about ${money(down + sim.upfrontCosts)}: the ${money(down)} down payment (${s.downPaymentPct}%), plus stamp duty, registration and interiors</dd></div>
+            <div><dt>EMI</dt><dd>about ${money(sim.emi)} a month for ${s.tenureYears} years, at ${s.loanRatePct}% interest</dd></div>
+            <div><dt>Rent instead</dt><dd>${inrFull(s.rentMonthly)} a month for the same flat</dd></div>
+          </dl>
+          <ul class="story">${story}</ul>
           <h2>What would change the answer</h2>
           <ul class="changes">
             ${be === null ? '' : `<li><strong>Selling sooner.</strong> If you might sell within ${aboutYears(be)}, renting leaves you richer.</li>`}
@@ -320,6 +325,14 @@ export function renderAreaPage({ area, rows, cityRows, mapData, others, limit, a
       .explain h2 + p { margin-top: 0; }
       .explain p { margin: 0.75rem 0 0; color: var(--stone-700); }
       .explain h2:not(:first-child) { margin-top: 1.75rem; }
+      .facts { margin: 0; display: grid; gap: 0; }
+      .facts div { display: grid; grid-template-columns: 6rem 1fr; gap: 0.75rem; padding: 0.55rem 0; border-top: 1px solid var(--stone-200); }
+      .facts div:first-child { border-top: 0; padding-top: 0; }
+      .facts dt { font-weight: 600; color: var(--stone-900); }
+      .facts dd { margin: 0; color: var(--stone-700); font-variant-numeric: tabular-nums; }
+      .story { margin: 1rem 0 0; padding-left: 1.1rem; color: var(--stone-700); }
+      .story li + li { margin-top: 0.4rem; }
+      .story strong { color: var(--stone-900); font-weight: 600; }
       .changes { margin: 0; padding-left: 1.1rem; color: var(--stone-700); }
       .changes li + li { margin-top: 0.6rem; }
       .changes strong, .about strong { color: var(--stone-900); font-weight: 600; }
