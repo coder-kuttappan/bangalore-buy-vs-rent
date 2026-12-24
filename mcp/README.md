@@ -29,3 +29,7 @@ npx wrangler deploy
 ```
 
 Built on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), served statelessly over streamable HTTP from a Cloudflare Worker with no data bindings or secrets. Requests are capped at about 300 a minute per Cloudflare location.
+
+## Directory listings
+
+[`server.json`](../server.json) (for the official MCP Registry) and [`glama.json`](../glama.json) (for Glama) at the repo root describe this server for MCP directories. When the server changes, bump `version` in `server.json` together with the version in `src/index.js` (a test checks they match), then publish again with `mcp-publisher publish` from the repo root.
