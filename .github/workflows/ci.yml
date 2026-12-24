@@ -1,0 +1,60 @@
+name: Checks
+
+# Runs on every pull request (contributors' forks included), so a change is
+# tested before anyone merges it. Deploys still happen only from main
+# (deploy.yml), which runs the tests again before going live.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: Site (test, lint, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      # npm install (not ci), as in deploy.yml: the lock omits Linux-only
+      # optional native deps that the mac dev env never resolves
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run lint
+      # also writes the 63 area pages and the sitemap
+      - run: npm run build
+
+  services:
+    name: ${{ matrix.dir }} worker (bundles)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [worker, mcp]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # wrangler 4 needs Node 22
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # both workers import the engine and data from src/, so an engine change
+      # can break them; a dry run bundles without deploying or signing in
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle"
+      - run: npm test --if-present
