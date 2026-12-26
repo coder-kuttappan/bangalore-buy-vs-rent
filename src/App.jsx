@@ -23,9 +23,16 @@ import { Field, Num, Segmented, Disclosure, ConfBadge, SourceLink, Arrow, GitHub
 const REPO_URL = 'https://github.com/coder-kuttappan/bangalore-buy-vs-rent'
 import { sharingEnabled, fetchStats, count } from './lib/quotes'
 
-// the chart library is most of the page's JavaScript and the chart only shows
-// once an area is open, so it loads then, like the map
-const NetWorth = lazy(() => import('./NetWorth'))
+// The chart library is most of the page's JavaScript and the chart only shows
+// once an area is open, so it loads then, like the map. If the download fails
+// (no signal, or a tab left open across a new release), a note takes the
+// chart's place instead of the page going blank
+const ChartUnavailable = () => (
+  <p className="rounded-2xl bg-white p-4 text-sm text-stone-700 shadow-sm">
+    The net worth chart couldn't load. Refresh the page to try again.
+  </p>
+)
+const NetWorth = lazy(() => import('./NetWorth').catch(() => ({ default: ChartUnavailable })))
 
 // the "advanced" slice of a scenario — everything held in the adv state object
 const advFrom = (scenario) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, scenario[k]]))
