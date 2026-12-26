@@ -9,7 +9,7 @@ Every price and rent is a researched estimate, so real numbers from people who l
 - **On the site:** open your area, enter your real rent or price, and add your quote. It's anonymous and goes into the open dataset; an area shows its median once it has five.
 - **On GitHub:** the pinned issue lists the areas we're least sure of. Comment there, or open a "Rent or price report" from **New issue**. Describe where a number came from in words; please don't link or copy listing sites.
 
-Want to write code? Issues labelled [`good first issue`](https://github.com/coder-kuttappan/bangalore-buy-vs-rent/labels/good%20first%20issue) are small and self-contained. Porting to another city? Fork it, and comment on the "Start a fork for another city" issue so we can link it.
+Want to write code? Issues labelled [`good first issue`](https://github.com/coder-kuttappan/bangalore-buy-vs-rent/labels/good%20first%20issue) are small and self-contained. Porting to another city? Fork it, follow [docs/new-city.md](docs/new-city.md), and comment on the "Start a fork for another city" issue so we can link it.
 
 ## Run it locally
 
