@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { simulate, appreciationTippingPoint, findBreakEven, BREAK_EVEN_LIMIT_YEARS as LIMIT } from './lib/calc'
 import { inr, inrFull, inrShort, aboutYears } from './lib/format'
 import { AREAS, BHK_PRESETS, DEFAULTS, CITY_APPRECIATION } from './data/areas'
@@ -13,7 +13,6 @@ import { visitSource, withoutRef } from './lib/source'
 import Deck from './Deck'
 import { KIND_WORDS, KINDS } from './lib/kinds'
 import MapPanel from './MapPanel'
-import NetWorth from './NetWorth'
 import Explore from './Explore'
 import Nearby from './Nearby'
 import { CostsFields, LoanFields, InvestTaxFields } from './Assumptions'
@@ -23,6 +22,17 @@ import { Field, Num, Segmented, Disclosure, ConfBadge, SourceLink, Arrow, GitHub
 
 const REPO_URL = 'https://github.com/coder-kuttappan/bangalore-buy-vs-rent'
 import { sharingEnabled, fetchStats, count } from './lib/quotes'
+
+// The chart library is most of the page's JavaScript and the chart only shows
+// once an area is open, so it loads then, like the map. If the download fails
+// (no signal, or a tab left open across a new release), a note takes the
+// chart's place instead of the page going blank
+const ChartUnavailable = () => (
+  <p className="rounded-2xl bg-white p-4 text-sm text-stone-700 shadow-sm">
+    The net worth chart couldn't load. Refresh the page to try again.
+  </p>
+)
+const NetWorth = lazy(() => import('./NetWorth').catch(() => ({ default: ChartUnavailable })))
 
 // the "advanced" slice of a scenario — everything held in the adv state object
 const advFrom = (scenario) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, scenario[k]]))
@@ -620,7 +630,9 @@ export default function App() {
             </div>
 
             <div className="min-w-0 space-y-4">
-              <NetWorth result={result} breakEven={breakEven} horizonYears={adv.horizonYears} onHorizon={(v) => setAdv({ ...adv, horizonYears: v })} />
+              <Suspense fallback={<div className="h-[32rem] rounded-2xl bg-white shadow-sm" aria-hidden="true" />}>
+                <NetWorth result={result} breakEven={breakEven} horizonYears={adv.horizonYears} onHorizon={(v) => setAdv({ ...adv, horizonYears: v })} />
+              </Suspense>
 
               <div className="rounded-2xl bg-white px-5 shadow-sm [&>div:first-child]:border-t-0">
                 <Disclosure title="Costs, deposit and taxes" summary="Discount, deposit, GST, interiors, exit tax, tax regime" open={panel === 'costs'} onToggle={() => setPanel(panel === 'costs' ? null : 'costs')}>
