@@ -4,8 +4,14 @@ import { BREAK_EVEN_LIMIT_YEARS as LIMIT } from './lib/calc'
 import { KIND_WORDS } from './lib/kinds'
 import { at, colourFor, GRADIENT, TICKS } from './lib/mapScale'
 
-// the map and its library load only when the map is shown
-const AreaMap = lazy(() => import('./AreaMap'))
+const MapUnavailable = () => (
+  <p className="rounded-xl bg-stone-100 p-4 pr-16 text-sm text-stone-700">
+    The map couldn't load. The table of all areas, near the bottom of the page, has the same numbers.
+  </p>
+)
+// the map and its library load only when the map is shown. If that download
+// fails, the note takes the map's place instead of the page going blank
+const AreaMap = lazy(() => import('./AreaMap').catch(() => ({ default: MapUnavailable })))
 
 const label = (be) => (be === null ? `${LIMIT}+` : halfYears(be))
 
@@ -67,9 +73,7 @@ export default function MapPanel({ rows, kind, selected, onPick, fill = false })
           </button>
         )}
         {mapData === false ? (
-          <p className="rounded-xl bg-stone-100 p-4 text-sm text-stone-700">
-            The map couldn't load. The table of all areas, near the bottom of the page, has the same numbers.
-          </p>
+          <MapUnavailable />
         ) : (
           <Suspense fallback={<div className="area-map rounded-xl bg-stone-100" />}>
             <AreaMap
