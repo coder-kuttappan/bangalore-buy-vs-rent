@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.coder-kuttappan/bangalore-buy-vs-rent",
+  "title": "Buy vs Rent Bangalore",
+  "description": "Buy or rent a flat in Bangalore? Years until buying breaks even, with prices and rents by area.",
+  "version": "1.0.0",
+  "websiteUrl": "https://buyvsrent.coderkuttappan.com",
+  "repository": {
+    "url": "https://github.com/coder-kuttappan/bangalore-buy-vs-rent",
+    "source": "github",
+    "id": "1269197353",
+    "subfolder": "mcp"
+  },
+  "icons": [
+    {
+      "src": "https://buyvsrent.coderkuttappan.com/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://buyvsrent-mcp.green-shape-a4ed.workers.dev/mcp"
+    }
+  ]
+}
