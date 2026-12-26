@@ -23,6 +23,7 @@ Address: **`https://buyvsrent-mcp.green-shape-a4ed.workers.dev/mcp`** (no sign-i
 
 ```bash
 npm install
+npm test                               # calls every tool in-process, no network
 npm run dev                            # http://localhost:8787/mcp
 npx @modelcontextprotocol/inspector    # connect to the URL above, then list tools
 npx wrangler deploy
