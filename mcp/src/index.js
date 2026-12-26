@@ -23,9 +23,10 @@ const BHKS = BHK_PRESETS.map((b) => b.label)
 const round = (n, d = 1) => (n === null || n === undefined ? null : Math.round(n * 10 ** d) / 10 ** d)
 const years = (be) => (be === null ? `not within ${LIMIT} years` : round(be))
 
-// "hsr", "HSR Layout", "btm" -> the area; null if nothing matches
+// "hsr", "HSR Layout", "btm" -> the area; null if nothing matches or blank
 function findArea(q) {
   const t = q.trim().toLowerCase()
+  if (!t) return null // a blank name would otherwise match the first area
   return AREAS.find((a) => a.name.toLowerCase() === t)
     ?? AREAS.find((a) => a.name.toLowerCase().startsWith(t))
     ?? AREAS.find((a) => a.name.toLowerCase().includes(t))
